@@ -13,7 +13,27 @@
         "x86_64-linux"
         "aarch64-linux"
       ];
-      forAllSystems = f: lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      unfreePackages = [ "antigravity-cli" ];
+      pkgsBySystem = lib.genAttrs systems (
+        system:
+        import nixpkgs {
+          inherit system;
+          config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) unfreePackages;
+        }
+      );
+      forAllSystems = f: lib.genAttrs systems (system: f pkgsBySystem.${system});
+      antigravityCliOverlay =
+        _final: prev:
+        let
+          pkg = prev.callPackage ./pkgs/by-name/an/antigravity-cli/package.nix { };
+        in
+        {
+          antigravity-cli =
+            if prev ? antigravity-cli && lib.versionAtLeast prev.antigravity-cli.version pkg.version then
+              prev.antigravity-cli
+            else
+              pkg;
+        };
     in
     {
       packages = forAllSystems (
@@ -37,14 +57,19 @@
           )
       );
 
-      overlays.default = _final: prev: import ./pkgs { pkgs = prev; };
+      overlays = {
+        antigravity-cli = antigravityCliOverlay;
+        default = final: prev: (import ./pkgs { pkgs = prev; }) // (antigravityCliOverlay final prev);
+      };
 
       formatter = forAllSystems (pkgs: pkgs.nixfmt);
 
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShellNoCC {
           packages = [
+            pkgs.curl
             pkgs.deadnix
+            pkgs.jq
             pkgs.nix-update
             pkgs.nixfmt
             pkgs.statix

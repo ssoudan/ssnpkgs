@@ -22,6 +22,10 @@ nix run .#<pkg>
 
 ## Packages
 
+- **`antigravity-cli`** (unfree): Google's Go-based terminal user interface (TUI) agent client (`agy`), tracking Google's release bucket ahead of `nixpkgs`:
+  ```sh
+  nix run github:ssoudan/ssnpkgs#antigravity-cli -- --version
+  ```
 - **`perfetto-ui`**: Self-hosted Perfetto trace viewer UI and local server, paired with `trace_processor_shell` in HTTP RPC accelerator mode:
   ```sh
   nix run github:ssoudan/ssnpkgs#perfetto-ui
@@ -51,18 +55,23 @@ Add `ssnpkgs` as a flake input and follow your `nixpkgs`:
 }
 ```
 
-Then either reference packages directly via `ssnpkgs.packages.${system}.<pkg>` or apply `ssnpkgs.overlays.default`:
+Then either reference packages directly via `ssnpkgs.packages.${system}.<pkg>` or apply `ssnpkgs.overlays.default` (or just `ssnpkgs.overlays.antigravity-cli` to override only `antigravity-cli`):
 
 ```nix
 nixpkgs.overlays = [ ssnpkgs.overlays.default ];
+# Or only the antigravity-cli override:
+# nixpkgs.overlays = [ ssnpkgs.overlays.antigravity-cli ];
 ```
+
+Note that `overlays.antigravity-cli` (also included in `overlays.default`) only overrides `pkgs.antigravity-cli` when `ssnpkgs` provides a newer version than upstream `nixpkgs`, and respects the consuming flake's `allowUnfree` configuration.
 
 ## Common commands
 
 ```sh
-nix build .#<pkg>   # Build a package
-nix flake check     # Run formatting, statix, and deadnix checks
-nix fmt             # Format Nix files with nixfmt
-nix develop         # Enter packaging devShell (nix-update, nixfmt, statix, deadnix)
-nix-update <pkg>    # Update a package version and hashes
+nix build .#<pkg>                              # Build a package
+nix flake check                                # Run formatting, statix, and deadnix checks
+nix fmt                                        # Format Nix files with nixfmt
+nix develop                                    # Enter packaging devShell (curl, deadnix, jq, nix-update, nixfmt, statix)
+nix-update <pkg>                               # Update a package version and hashes
+./pkgs/by-name/an/antigravity-cli/update.sh    # Update antigravity-cli (accepts optional version; run inside nix develop)
 ```
