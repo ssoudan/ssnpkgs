@@ -1,6 +1,6 @@
 # ssnpkgs
 
-Personal Nix packages flake tracking `nixos-unstable` for `x86_64-linux` and `aarch64-linux`.
+Personal Nix packages flake tracking `nixos-unstable` for `x86_64-linux`, `aarch64-linux`, and `aarch64-darwin`.
 
 ## Repository layout
 
