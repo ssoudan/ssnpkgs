@@ -27,10 +27,11 @@ if [[ -z "$targetVersion" ]]; then
   exit 1
 fi
 
-currentVersion=$(jq -r '.version // empty' "$sourcesFile" 2>/dev/null || true)
-if [[ "$currentVersion" == "$targetVersion" ]]; then
-  echo "antigravity-cli is up-to-date: $currentVersion"
-  exit 0
+currentVersion=""
+currentBuild=""
+if [[ -f "$sourcesFile" ]]; then
+  currentVersion=$(jq -r '.version // empty' "$sourcesFile" 2>/dev/null || true)
+  currentBuild=$(jq -r '(.platforms."x86_64-linux".glibc.url // "") | split("/")[5] // empty' "$sourcesFile" 2>/dev/null || true)
 fi
 
 manifest=$(curl -sSfL "$baseUrl/$targetVersion/manifest.json")
@@ -59,10 +60,27 @@ for platform in "${!platforms[@]}"; do
     '.platforms[$system][$libc] = {url: $url, hash: $hash}' <<<"$sources")
 done
 
+formattedSources=$(jq -S . <<<"$sources")
+currentSources=""
+if [[ -f "$sourcesFile" ]]; then
+  currentSources=$(jq -S . "$sourcesFile" 2>/dev/null || true)
+fi
+
+if [[ "$currentSources" == "$formattedSources" ]]; then
+  echo "antigravity-cli is up-to-date: ${currentBuild:-$currentVersion}"
+  exit 0
+fi
+
+newBuild=$(jq -r '(.platforms."x86_64-linux".glibc.url // "") | split("/")[5] // empty' <<<"$formattedSources")
+
 tmpFile=$(mktemp "$sourcesFile.XXXXXX")
 trap 'rm -f "$tmpFile"' EXIT
-jq -S . <<<"$sources" >"$tmpFile"
+printf '%s\n' "$formattedSources" >"$tmpFile"
 chmod 0644 "$tmpFile"
 mv "$tmpFile" "$sourcesFile"
 
-echo "updated antigravity-cli: ${currentVersion:-<none>} -> $targetVersion"
+if [[ "$currentVersion" == "$targetVersion" && -n "$currentBuild" && -n "$newBuild" ]]; then
+  echo "updated antigravity-cli: $currentBuild -> $newBuild"
+else
+  echo "updated antigravity-cli: ${currentVersion:-<none>} -> $targetVersion"
+fi
