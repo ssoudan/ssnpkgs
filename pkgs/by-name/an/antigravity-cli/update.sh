@@ -36,18 +36,33 @@ fi
 
 manifest=$(curl -sSfL "$baseUrl/$targetVersion/manifest.json")
 
-declare -A platforms=(
+declare -A requiredPlatforms=(
   [x86_64-linux.glibc]=linux-x64
-  [x86_64-linux.musl]=linux-x64-musl
   [aarch64-linux.glibc]=linux-arm
-  [aarch64-linux.musl]=linux-arm-musl
   [aarch64-darwin.libSystem]=darwin-arm
+)
+
+declare -A optionalPlatforms=(
+  [x86_64-linux.musl]=linux-x64-musl
+  [aarch64-linux.musl]=linux-arm-musl
 )
 
 sources=$(jq -n --arg version "$targetVersion" '{version: $version, platforms: {}}')
 
-for platform in "${!platforms[@]}"; do
-  entry=$(jq -e --arg p "${platforms[$platform]}" '.platforms[$p]' <<<"$manifest")
+add_platform() {
+  local platform=$1
+  local manifestKey=$2
+  local required=$3
+  local entry url sha512 hash
+
+  if ! entry=$(jq -e --arg p "$manifestKey" '.platforms[$p]' <<<"$manifest"); then
+    if [[ "$required" == "true" ]]; then
+      echo "error: required platform '$manifestKey' missing from manifest for $targetVersion" >&2
+      exit 1
+    fi
+    return 0
+  fi
+
   url=$(jq -er '.url' <<<"$entry")
   sha512=$(jq -er '.sha512' <<<"$entry")
   hash=$(nix --extra-experimental-features nix-command hash convert \
@@ -58,6 +73,14 @@ for platform in "${!platforms[@]}"; do
     --arg url "$url" \
     --arg hash "$hash" \
     '.platforms[$system][$libc] = {url: $url, hash: $hash}' <<<"$sources")
+}
+
+for platform in "${!requiredPlatforms[@]}"; do
+  add_platform "$platform" "${requiredPlatforms[$platform]}" true
+done
+
+for platform in "${!optionalPlatforms[@]}"; do
+  add_platform "$platform" "${optionalPlatforms[$platform]}" false
 done
 
 formattedSources=$(jq -S . <<<"$sources")
